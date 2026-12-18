@@ -34,6 +34,19 @@ CodeBuddy 的权限请求只要被 aicat 拒绝一次（例如模型想跑 Bash 
 
 这也挡住了学员借聊天诱导 Agent 执行命令、写文件或读答疑目录以外的文件。
 
+## 人设和知识库（本机配置，不进仓库）
+
+企业微信扩展会写入自己的渠道默认 prompt，盖过 `roomDefaults.prompt`，所以答疑人设
+不放在 Room prompt 里，而是由包装脚本追加到 CodeBuddy 的系统提示。新建
+`~/.aicat/codebuddy-acp.conf`（sh 语法）：
+
+```sh
+CODEBUDDY_ACP_PROMPT_FILE=/path/to/persona.md          # 追加到系统提示
+CODEBUDDY_ACP_ADD_DIRS="/path/to/kb:/path/to/courseware"  # 允许 Read/Grep 的目录，冒号分隔
+```
+
+改完不用重启 aicat；结束正在运行的 `codebuddy --acp` 进程，下一条消息就会按新配置启动。
+
 ## aicat.yaml 配置
 
 在 aicat 配置目录的 `aicat.yaml` 里加：

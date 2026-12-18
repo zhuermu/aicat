@@ -13,5 +13,25 @@ export CODEBUDDY_INTERNET_ENVIRONMENT=internal
 #   --allowedTools   只预先放行 aicat 自己的 MCP 工具；
 #   关闭工具延迟加载，让 MCP 工具按真名调用，放行规则才对得上。
 export CODEBUDDY_DEFER_TOOL_LOADING=false
-exec codebuddy --acp --tools "Read,Glob,Grep" --permission-mode dontAsk \
+
+# 可选的本机配置（不进仓库）：$HOME/.aicat/codebuddy-acp.conf，按 sh 语法写：
+#   CODEBUDDY_ACP_PROMPT_FILE=/path/to/persona.md   追加到系统提示的人设与答疑规则
+#   CODEBUDDY_ACP_ADD_DIRS="/path/kb:/path/courseware"  允许 Read/Grep 的额外目录，冒号分隔
+conf="${CODEBUDDY_ACP_CONF:-$HOME/.aicat/codebuddy-acp.conf}"
+# shellcheck disable=SC1090
+[ -f "$conf" ] && . "$conf"
+
+set -- --acp --tools "Read,Glob,Grep" --permission-mode dontAsk \
   --allowedTools "mcp__aicat__messages_send mcp__aicat__rooms_list" "$@"
+if [ -n "${CODEBUDDY_ACP_PROMPT_FILE:-}" ]; then
+  [ -r "$CODEBUDDY_ACP_PROMPT_FILE" ] || { echo "codebuddy-acp: 读不到 $CODEBUDDY_ACP_PROMPT_FILE" >&2; exit 1; }
+  set -- "$@" --append-system-prompt "$(cat "$CODEBUDDY_ACP_PROMPT_FILE")"
+fi
+if [ -n "${CODEBUDDY_ACP_ADD_DIRS:-}" ]; then
+  old_ifs=$IFS; IFS=:
+  for dir in $CODEBUDDY_ACP_ADD_DIRS; do
+    [ -n "$dir" ] && set -- "$@" --add-dir "$dir"
+  done
+  IFS=$old_ifs
+fi
+exec codebuddy "$@"
