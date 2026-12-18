@@ -1,0 +1,17 @@
+#!/bin/sh
+# aicat ACP agent wrapper for WorkBuddy's CodeBuddy Code engine.
+# aicat 的 messageExecution.acpAgents 只能配 command/args，不能传环境变量，
+# 所以用这个包装脚本注入 internal（微信登录）环境后再启动 ACP。
+# 用法：在 aicat.yaml 里把 acpAgents.codebuddy.command 指向本脚本。
+export CODEBUDDY_INTERNET_ENVIRONMENT=internal
+# MCP 工具的权限请求由 aicat 按 CodeBuddy 格式（_meta["codebuddy.ai/toolName"]）
+# 自动批准，只放行 aicat 自己的工具，见 internal/agent/acp.go acpPermissionOutcome。
+# CodeBuddy 的权限请求只要被拒一次（例如想跑 Bash、读房间目录以外的文件），
+# 整个回合就以 cancelled 结束，回复发不出去。所以：
+#   --tools          内置工具只留只读的 Read/Glob/Grep，答疑够用；
+#   --permission-mode dontAsk  未预先放行的调用直接判拒、不发权限请求，模型继续回答；
+#   --allowedTools   只预先放行 aicat 自己的 MCP 工具；
+#   关闭工具延迟加载，让 MCP 工具按真名调用，放行规则才对得上。
+export CODEBUDDY_DEFER_TOOL_LOADING=false
+exec codebuddy --acp --tools "Read,Glob,Grep" --permission-mode dontAsk \
+  --allowedTools "mcp__aicat__messages_send mcp__aicat__rooms_list" "$@"
