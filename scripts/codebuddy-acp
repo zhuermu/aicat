@@ -8,9 +8,11 @@ export CODEBUDDY_INTERNET_ENVIRONMENT=internal
 # 自动批准，只放行 aicat 自己的工具，见 internal/agent/acp.go acpPermissionOutcome。
 # CodeBuddy 的权限请求只要被拒一次（例如想跑 Bash、读房间目录以外的文件），
 # 整个回合就以 cancelled 结束，回复发不出去。所以：
-#   --tools          内置工具只留只读的 Read/Glob/Grep，答疑够用；
+#   --tools          内置工具只留只读的 Read/Glob/Grep 和看图的 ViewImage；
+#                    Read 读图片只返回路径，不给 ViewImage 模型就看不到学员发的截图；
 #   --permission-mode dontAsk  未预先放行的调用直接判拒、不发权限请求，模型继续回答；
-#   --allowedTools   只预先放行 aicat 自己的 MCP 工具；
+#   --allowedTools   只预先放行 aicat 自己的 MCP 工具，以及配置目录里的只读访问；
+#                    dontAsk 下 --add-dir 不会放行 Read，要按路径写 Read(<dir>/**)；
 #   关闭工具延迟加载，让 MCP 工具按真名调用，放行规则才对得上。
 export CODEBUDDY_DEFER_TOOL_LOADING=false
 
@@ -21,8 +23,10 @@ conf="${CODEBUDDY_ACP_CONF:-$HOME/.aicat/codebuddy-acp.conf}"
 # shellcheck disable=SC1090
 [ -f "$conf" ] && . "$conf"
 
-set -- --acp --tools "Read,Glob,Grep" --permission-mode dontAsk \
-  --allowedTools "mcp__aicat__messages_send mcp__aicat__rooms_list" "$@"
+set -- --acp --tools "Read,Glob,Grep,ViewImage" --permission-mode dontAsk \
+  --allowedTools mcp__aicat__messages_send \
+  --allowedTools mcp__aicat__messages_get_media \
+  --allowedTools mcp__aicat__rooms_list "$@"
 if [ -n "${CODEBUDDY_ACP_PROMPT_FILE:-}" ]; then
   [ -r "$CODEBUDDY_ACP_PROMPT_FILE" ] || { echo "codebuddy-acp: 读不到 $CODEBUDDY_ACP_PROMPT_FILE" >&2; exit 1; }
   set -- "$@" --append-system-prompt "$(cat "$CODEBUDDY_ACP_PROMPT_FILE")"
@@ -30,7 +34,10 @@ fi
 if [ -n "${CODEBUDDY_ACP_ADD_DIRS:-}" ]; then
   old_ifs=$IFS; IFS=:
   for dir in $CODEBUDDY_ACP_ADD_DIRS; do
-    [ -n "$dir" ] && set -- "$@" --add-dir "$dir"
+    [ -n "$dir" ] || continue
+    dir=${dir%/}
+    set -- "$@" --add-dir "$dir" \
+      --allowedTools "Read($dir/**)" --allowedTools "Grep($dir/**)" --allowedTools "Glob($dir/**)"
   done
   IFS=$old_ifs
 fi
